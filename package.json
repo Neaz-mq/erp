@@ -1,0 +1,19 @@
+{
+  "name": "smart-office-erp",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Smart Office ERP: অফিস ব্যবস্থাপনা ও আর্থিক নিয়ন্ত্রণ (MERN)",
+  "scripts": {
+    "setup": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n server,client -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "start": "npm run build && npm --prefix server start",
+    "seed": "npm --prefix server run seed",
+    "reset-pin": "npm --prefix server run reset-pin",
+    "import-backup": "npm --prefix server run import-backup --",
+    "test": "npm --prefix server test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
