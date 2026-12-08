@@ -43,6 +43,7 @@ export default function Reports() {
   const [month, setMonth] = useState(
     String(now.getMonth() + 1).padStart(2, "0"),
   );
+  const [code, setCode] = useState("");
   const [data, setData] = useState(null);
   const [codes, setCodes] = useState([]);
   const [error, setError] = useState("");
@@ -52,10 +53,12 @@ export default function Reports() {
     if (period !== "all" && !/^\d{4}$/.test(year)) return;
     setError("");
     api
-      .get(`/api/reports/summary?period=${period}&year=${year}&month=${month}`)
+      .get(
+        `/api/reports/summary?period=${period}&year=${year}&month=${month}&code=${encodeURIComponent(code)}`,
+      )
       .then((r) => setData(r.data))
       .catch((e) => setError(e.message));
-  }, [period, year, month]);
+  }, [period, year, month, code]);
   useEffect(() => {
     api
       .get("/api/budgets")
@@ -65,12 +68,26 @@ export default function Reports() {
 
   const money = (v) => fmt(v, lakh);
   const monthName = (mm) => MONTHS[lang][Number(mm) - 1];
-  const periodText =
+  const basePeriodText =
     period === "all"
       ? t.rep.all
       : period === "yearly"
         ? `${t.rep.yearly}: ${year}`
         : `${t.rep.monthly}: ${monthName(month)} ${year}`;
+  const periodText = code
+    ? `${basePeriodText} | ${t.rep.code}: ${code}`
+    : basePeriodText;
+  // একই কোড একাধিক সারিতে থাকলে ড্রপডাউনে একবারই আসে
+  const codeOptions = [
+    ...new Map(codes.map((b) => [b.economicCode, b])).values(),
+  ].sort((a, b) =>
+    String(a.economicCode).localeCompare(String(b.economicCode), undefined, {
+      numeric: true,
+    }),
+  );
+  const shownCodes = code
+    ? codes.filter((b) => b.economicCode === code)
+    : codes;
 
   if (error)
     return (
@@ -101,7 +118,7 @@ export default function Reports() {
         <ExportButtons
           path="/api/reports/export"
           base={`report-${period}`}
-          params={{ period, year, month }}
+          params={{ period, year, month, code }}
           onError={setExportError}
         />
         <button className="btn primary" onClick={() => window.print()}>
@@ -160,6 +177,20 @@ export default function Reports() {
               )}
             </div>
           )}
+          <select
+            className="no-print"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            aria-label={t.rep.codeFilter}
+          >
+            <option value="">{t.rep.allCodes}</option>
+            {codeOptions.map((b) => (
+              <option key={b.economicCode} value={b.economicCode}>
+                {b.economicCode}
+                {b.description ? ` — ${b.description}` : ""}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -275,7 +306,7 @@ export default function Reports() {
               </tr>
             </thead>
             <tbody>
-              {codes.map((b) => (
+              {shownCodes.map((b) => (
                 <tr key={b.id}>
                   <td>
                     <b>{b.economicCode}</b>
@@ -291,15 +322,17 @@ export default function Reports() {
                 </tr>
               ))}
             </tbody>
-            {codes.length > 0 && (
+            {shownCodes.length > 0 && (
               <tfoot>
                 <tr>
                   <td>{t.budget.sum}</td>
                   <td />
-                  <td className="num">{money(sum(codes, "_total"))}</td>
-                  <td className="num">{money(sum(codes, "_actual"))}</td>
-                  <td className="num">{money(sum(codes, "_pending"))}</td>
-                  <td className="num">{money(sum(codes, "_remaining"))}</td>
+                  <td className="num">{money(sum(shownCodes, "_total"))}</td>
+                  <td className="num">{money(sum(shownCodes, "_actual"))}</td>
+                  <td className="num">{money(sum(shownCodes, "_pending"))}</td>
+                  <td className="num">
+                    {money(sum(shownCodes, "_remaining"))}
+                  </td>
                   <td />
                 </tr>
               </tfoot>

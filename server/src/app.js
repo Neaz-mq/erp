@@ -282,7 +282,8 @@ function createApp({ store, clientDist, files, linkTtlMs } = {}) {
             : settings.language;
       const all = await loadAll(store);
       const data = summary(all, req.query);
-      const codes = await decorate("budgets", all.budgets);
+      let codes = await decorate("budgets", all.budgets);
+      if (data.code) codes = codes.filter((b) => b.economicCode === data.code);
       codes.sort((a, b) =>
         String(a.economicCode).localeCompare(
           String(b.economicCode),

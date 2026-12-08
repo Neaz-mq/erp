@@ -424,6 +424,7 @@ function buildReportSpec({ data, codes, settings, lang }) {
   const int = (v) => ({ v, type: "int" });
   const summaryRows = [
     [R.period, periodText],
+    ...(data.code ? [[R.code, data.code]] : []),
     [R.totalBudget, money(c.totalBudget)],
     [R.remainingBudget, money(c.remainingBudget)],
     [R.bills, int(c.totalBills.count)],

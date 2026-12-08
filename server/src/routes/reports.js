@@ -48,8 +48,21 @@ function normalizePeriod(q = {}) {
   return { type, year, month };
 }
 
-function summary(data, periodQuery) {
+// অর্থনৈতিক কোড দিয়ে ছোট করা: বাজেট, ওই কোডের বিল ও সেই বিলের পেমেন্ট।
+// Documents, Tender, Estimate, Management-এ কোড নেই, তাই সেগুলো বদলায় না।
+function scopeToCode(data, code) {
+  const budgets = data.budgets.filter((b) => b.economicCode === code);
+  const bills = data.bills.filter((b) => b.economicCode === code);
+  const ids = new Set(bills.map((b) => b.id));
+  const payments = data.payments.filter((p) => ids.has(p.billId));
+  return { ...data, budgets, bills, payments };
+}
+
+function summary(full, periodQuery = {}) {
   const period = normalizePeriod(periodQuery);
+  const code =
+    typeof periodQuery.code === "string" ? periodQuery.code.trim() : "";
+  const data = code ? scopeToCode(full, code) : full;
   const t = totals(data.budgets, data.bills, data.payments);
   const bills = data.bills.filter(
     (b) => !b.cancelled && inPeriod(b.billDate, period),
@@ -65,6 +78,7 @@ function summary(data, periodQuery) {
 
   const result = {
     period,
+    code,
     cards: {
       totalBudget: t.allocated, // অনুমান: বাজেট-সংক্রান্ত কার্ড সময় দিয়ে ফিল্টার হয় না (প্রশ্ন ২৯-এর উত্তরে বদলাতে পারে)
       totalBills: { count: bills.length, amount: sumBy(bills, "amount") },
