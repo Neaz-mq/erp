@@ -976,6 +976,24 @@ textarea:focus {
   .table:not(.stack):not(.budget) tfoot td:first-child {
     background: var(--soft);
   }
+  /* বাজেট টেবিলে প্রথম তিন কলাম প্রায় সব সারিতে এক, তাই আসল পরিচয় অর্থনৈতিক কোড (৪ নম্বর) ডানে সরালে আটকে থাকে */
+  .table.budget {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .table.budget thead tr:first-child th:nth-child(4),
+  .table.budget tbody td:nth-child(4) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    border-right: 1px solid #cfd8e6;
+  }
+  .table.budget thead tr:first-child th:nth-child(4) {
+    background: var(--soft);
+  }
+  .table.budget tbody td:nth-child(4) {
+    background: var(--card);
+  }
   .toolbar {
     gap: 8px;
   }
