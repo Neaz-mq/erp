@@ -958,12 +958,17 @@ textarea:focus {
 /* ---------- মোবাইল: তালিকার প্রতিটি সারি একটি কার্ড, বোতাম নিচে সাজানো ---------- */
 @media screen and (max-width: 720px) {
   /* কার্ড নয় এমন টেবিলে (রিপোর্ট ইত্যাদি) ডানে সরালেও প্রথম কলাম (মাস/কোড) আটকে থাকে */
+  /* sticky + collapse মিলে কিছু ব্রাউজারে সারি সরে যায়, তাই separate */
+  .table:not(.stack):not(.budget) {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
   .table:not(.stack):not(.budget) th:first-child,
   .table:not(.stack):not(.budget) td:first-child {
     position: sticky;
     left: 0;
     z-index: 1;
-    box-shadow: 2px 0 0 var(--line);
+    border-right: 1px solid #cfd8e6;
   }
   .table:not(.stack):not(.budget) td:first-child {
     background: var(--card);

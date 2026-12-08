@@ -294,7 +294,8 @@ export default function Reports() {
             {codes.length > 0 && (
               <tfoot>
                 <tr>
-                  <td colSpan={2}>{t.budget.sum}</td>
+                  <td>{t.budget.sum}</td>
+                  <td />
                   <td className="num">{money(sum(codes, "_total"))}</td>
                   <td className="num">{money(sum(codes, "_actual"))}</td>
                   <td className="num">{money(sum(codes, "_pending"))}</td>
