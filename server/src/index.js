@@ -13,6 +13,7 @@ const { createCloudinaryStorage } = require("./lib/files");
   const app = createApp({
     store,
     files,
+    storeKind: kind,
     clientDist: path.join(__dirname, "..", "..", "client", "dist"),
   });
   const port = process.env.PORT || 5000;

@@ -93,7 +93,11 @@ export default function App() {
       if (st.required && !getToken()) {
         setMeta(null);
         setError("");
-        setGate({ officeName: st.officeName, language: st.language });
+        setGate({
+          officeName: st.officeName,
+          language: st.language,
+          logo: st.logo,
+        });
         return;
       }
       setGate(null);
@@ -147,6 +151,7 @@ export default function App() {
     return (
       <Login
         officeName={gate.officeName}
+        logo={gate.logo}
         lang={readLang() || gate.language || "bn"}
         onSuccess={boot}
       />
@@ -182,14 +187,17 @@ export default function App() {
       n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to),
     ) || NAV[0];
   const officeName = ctx.settings.officeName;
+  const logo = ctx.settings.logo;
+  const showHead = ctx.settings.printHeader !== false;
+  const orient = ctx.settings.printOrientation;
 
   return (
     <AppCtx.Provider value={ctx}>
       <div className="shell">
         <aside className={`sidebar no-print ${open ? "open" : ""}`}>
           <div className="brand">
-            <div className="logo" aria-hidden="true">
-              S
+            <div className={`logo ${logo ? "has-img" : ""}`} aria-hidden="true">
+              {logo ? <img src={logo} alt="" /> : "S"}
             </div>
             <div>
               <strong>{officeName || t.appName}</strong>
@@ -247,10 +255,17 @@ export default function App() {
             <h1>{t.nav[current.key]}</h1>
           </header>
           <main className="content">
-            {officeName && (
+            {/* Print Settings: পাতার দিক (স্বয়ংক্রিয় হলে styles.css-এর আড়াআড়ি) */}
+            {(orient === "portrait" || orient === "landscape") && (
+              <style>{`@page { size: A4 ${orient}; margin: 12mm; }`}</style>
+            )}
+            {showHead && (officeName || logo) && (
               <div className="print-only print-head">
-                <strong>{officeName}</strong>
-                {ctx.settings.address ? ` — ${ctx.settings.address}` : ""}
+                {logo && <img className="print-logo" src={logo} alt="" />}
+                <div>
+                  <strong>{officeName}</strong>
+                  {ctx.settings.address ? ` — ${ctx.settings.address}` : ""}
+                </div>
               </div>
             )}
             <Routes>

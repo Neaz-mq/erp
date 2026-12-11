@@ -79,6 +79,7 @@ describe("PIN চালু করা", () => {
       required: true,
       officeName: "আমার অফিস",
       language: "en",
+      logo: "",
     });
   });
 });

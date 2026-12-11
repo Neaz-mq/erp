@@ -16,6 +16,21 @@ const { createLinkSigner } = require("./lib/filelink");
 const exportsLib = require("./lib/exports");
 const { renderPdf } = require("./lib/pdf");
 const { renderXlsx } = require("./lib/xlsx");
+const prefs = require("./lib/prefs");
+const importer = require("./lib/importer");
+
+// সংস্করণ package.json থেকে (Software Information-এ দেখানোর জন্য)
+const readVersion = (file) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")).version || "";
+  } catch {
+    return "";
+  }
+};
+const SERVER_VERSION = readVersion(path.join(__dirname, "..", "package.json"));
+const CLIENT_VERSION = readVersion(
+  path.join(__dirname, "..", "..", "client", "package.json"),
+);
 
 const DEFAULT_SETTINGS = {
   officeName: "",
@@ -25,9 +40,28 @@ const DEFAULT_SETTINGS = {
   budgetPolicy: "warn",
   lakh: true,
   language: "bn",
+  dateFormat: prefs.DEFAULT_DATE_FORMAT, // শুধু দেখানোর জায়গায়; তারিখ লেখার ঘর সবসময় dd/mm/yyyy
+  logo: "", // data URL (PNG/JPEG)
+  printOrientation: "auto", // PDF: auto | portrait | landscape
+  printHeader: true, // PDF/প্রিন্টে অফিসের নাম-ঠিকানা-লোগো
+  printSignature: false, // PDF-এর শেষে স্বাক্ষরের ঘর
 };
+const SETTING_KEYS = [
+  "officeName",
+  "address",
+  "phone",
+  "email",
+  "budgetPolicy",
+  "lakh",
+  "language",
+  "dateFormat",
+  "logo",
+  "printOrientation",
+  "printHeader",
+  "printSignature",
+];
 
-function createApp({ store, clientDist, files, linkTtlMs } = {}) {
+function createApp({ store, clientDist, files, linkTtlMs, storeKind } = {}) {
   const app = express();
   app.use(cors());
   app.use(express.json({ limit: "1mb" }));
@@ -107,6 +141,7 @@ function createApp({ store, clientDist, files, linkTtlMs } = {}) {
         required: !!raw.pinHash,
         officeName: raw.officeName || "",
         language: raw.language || "bn",
+        logo: raw.logo || "",
       });
     }),
   );
@@ -224,15 +259,9 @@ function createApp({ store, clientDist, files, linkTtlMs } = {}) {
         throw new HttpError(400, "বাজেট নীতি সঠিক নয়");
       if (b.language && !["bn", "en"].includes(b.language))
         throw new HttpError(400, "ভাষা সঠিক নয়");
-      const allowed = [
-        "officeName",
-        "address",
-        "phone",
-        "email",
-        "budgetPolicy",
-        "lakh",
-        "language",
-      ];
+      const bad = prefs.checkPrefs(b);
+      if (bad) throw new HttpError(400, bad);
+      const allowed = SETTING_KEYS;
       const patch = Object.fromEntries(
         allowed.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]),
       );
@@ -256,7 +285,7 @@ function createApp({ store, clientDist, files, linkTtlMs } = {}) {
       return res.send(buf);
     }
     if (format === "xlsx") {
-      const buf = await renderXlsx(spec, { lakh });
+      const buf = await renderXlsx(spec, { lakh, dateFormat: spec.dateFormat });
       res.setHeader(
         "Content-Type",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -292,7 +321,11 @@ function createApp({ store, clientDist, files, linkTtlMs } = {}) {
         ),
       );
       const spec = exportsLib.buildReportSpec({ data, codes, settings, lang });
-      const base = `report-${data.period.type}${data.period.type === "all" ? "" : `-${data.period.year}${data.period.type === "monthly" ? `-${data.period.month}` : ""}`}`;
+      const pp = data.period;
+      const base =
+        pp.type === "range"
+          ? `report-range${pp.from ? `-${pp.from}` : ""}${pp.to ? `_${pp.to}` : ""}`
+          : `report-${pp.type}${pp.type === "all" ? "" : `-${pp.year}${pp.type === "monthly" ? `-${pp.month}` : ""}`}`;
       await sendExport(
         res,
         spec,
@@ -300,6 +333,137 @@ function createApp({ store, clientDist, files, linkTtlMs } = {}) {
         base,
         settings.lakh !== false,
       );
+    }),
+  );
+
+  // ---- Software Information (শুধু পড়ার জন্য) ----
+  app.get(
+    "/api/system-info",
+    wrap(async (req, res) => {
+      const s = await getSettings();
+      const kind =
+        storeKind ||
+        (store.constructor && /mongo/i.test(store.constructor.name)
+          ? "mongodb"
+          : "file");
+      res.json({
+        data: {
+          name: "Smart Office ERP",
+          serverVersion: SERVER_VERSION,
+          clientVersion: CLIENT_VERSION,
+          database: /^mongo/i.test(kind) ? "mongodb" : "file",
+          fileStorage: files ? "cloudinary" : "off",
+          currency: "BDT (৳)",
+          node: process.version,
+          lastBackup: s.lastBackup || null,
+          lastRestore: s.lastRestore || null,
+        },
+      });
+    }),
+  );
+
+  // ---- ডেটা Import: Excel/CSV থেকে একসাথে অনেক রেকর্ড (সব ঠিক থাকলেই সংরক্ষণ, নইলে কিছুই না) ----
+  const importable = (req, res, next) => {
+    if (!importer.IMPORTABLE.includes(req.params.col))
+      return res.status(404).json({ error: "এই সংগ্রহে Import করা যায় না" });
+    next();
+  };
+  app.get(
+    "/api/import/:col/template",
+    importable,
+    wrap(async (req, res) => {
+      const lang = req.query.lang === "en" ? "en" : "bn";
+      const buf = await importer.buildTemplate(req.params.col, lang);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="smart-office-import-${req.params.col}.xlsx"`,
+      );
+      res.send(buf);
+    }),
+  );
+  app.post(
+    "/api/import/:col",
+    importable,
+    express.raw({ type: () => true, limit: importer.MAX_BYTES }),
+    wrap(async (req, res) => {
+      const name = req.params.col;
+      const cfg = collections[name];
+      if (!Buffer.isBuffer(req.body) || !req.body.length)
+        throw new HttpError(400, "ফাইলটি ফাঁকা");
+      let parsed;
+      try {
+        parsed = await importer.parseImport(name, req.body);
+      } catch (e) {
+        throw new HttpError(400, e.message);
+      }
+      // ১ম ধাপ: সব সারি যাচাই
+      const errors = [];
+      const ready = [];
+      for (const { line, body } of parsed.rows) {
+        const { value, errors: er } = validate(cfg, body);
+        if (er.length) errors.push(`সারি ${line}: ${er.join("; ")}`);
+        else ready.push({ line, value });
+      }
+      if (errors.length)
+        throw new HttpError(
+          400,
+          `${errors.length}টি সারিতে ভুল আছে, কিছুই সংরক্ষণ হয়নি`,
+          { errors: errors.slice(0, 50) },
+        );
+      // ২য় ধাপ: একে একে ব্যবসায়িক নিয়ম মেনে সংরক্ষণ; কোনোটায় আটকালে আগেরগুলো ফেরত নেওয়া
+      const c = store.collection(name);
+      const created = [];
+      const warnings = [];
+      const settings = await getSettings();
+      try {
+        for (const { line, value } of ready) {
+          const id = randomUUID();
+          let hook = {};
+          try {
+            hook =
+              hooks[name] && hooks[name].beforeSave
+                ? await hooks[name].beforeSave({
+                    store,
+                    id,
+                    value,
+                    existing: null,
+                    settings,
+                  })
+                : {};
+          } catch (e) {
+            e.message = `সারি ${line}: ${e.message}`;
+            throw e;
+          }
+          if (hook.warning) warnings.push(`সারি ${line}: ${hook.warning}`);
+          const now = new Date().toISOString();
+          const doc = {
+            id,
+            ...value,
+            ...(hook.patch || {}),
+            createdAt: now,
+            updatedAt: now,
+          };
+          if (name === "bills") doc.cancelled = false;
+          await c.create(doc);
+          created.push(id);
+        }
+      } catch (e) {
+        for (const id of created) await c.remove(id).catch(() => {});
+        if (e instanceof HttpError)
+          throw new HttpError(
+            e.status,
+            `${e.message}। কিছুই সংরক্ষণ হয়নি`,
+            e.extra,
+          );
+        throw e;
+      }
+      res.status(201).json({
+        data: { created: created.length, unknown: parsed.unknown, warnings },
+      });
     }),
   );
 

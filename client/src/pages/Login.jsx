@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { api, setToken } from "../api.js";
 import { STR } from "../i18n.js";
 
-export default function Login({ officeName, lang, onSuccess }) {
+export default function Login({ officeName, logo, lang, onSuccess }) {
   const S = STR[lang];
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
@@ -25,17 +25,23 @@ export default function Login({ officeName, lang, onSuccess }) {
 
   return (
     <div className="boot login">
-      <div
-        className="logo"
-        aria-hidden="true"
-        style={{
-          margin: "0 auto 14px",
-          background: "var(--navy)",
-          color: "#fff",
-        }}
-      >
-        S
-      </div>
+      {logo ? (
+        <div className="logo has-img login-logo" aria-hidden="true">
+          <img src={logo} alt="" />
+        </div>
+      ) : (
+        <div
+          className="logo"
+          aria-hidden="true"
+          style={{
+            margin: "0 auto 14px",
+            background: "var(--navy)",
+            color: "#fff",
+          }}
+        >
+          S
+        </div>
+      )}
       <h1>{officeName || S.appName}</h1>
       <p className="muted">{S.auth.title}</p>
       <form onSubmit={submit} style={{ textAlign: "left" }}>

@@ -1,5 +1,6 @@
 "use strict";
 const ExcelJS = require("exceljs");
+const { excelDateFmt } = require("./prefs");
 
 // ভারতীয়/বাংলাদেশি লাখ-কোটি কমা (ধনাত্মক সংখ্যায়)। ঋণাত্মক সংখ্যা সাধারণ কমায় দেখায়।
 const LAKH_FMT =
@@ -20,7 +21,7 @@ const sheetName = (s, used) => {
   return n;
 };
 
-function cellOf(col, raw, lakh) {
+function cellOf(col, raw, lakh, dateFmt = "dd/mm/yyyy") {
   const c =
     raw && typeof raw === "object" && "v" in raw
       ? { ...col, type: raw.type || col.type, v: raw.v }
@@ -36,7 +37,7 @@ function cellOf(col, raw, lakh) {
     return m
       ? {
           value: new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])),
-          numFmt: "dd/mm/yyyy",
+          numFmt: dateFmt,
         }
       : { value: String(v) };
   }
@@ -54,7 +55,8 @@ const visLen = (v) => {
   return n;
 };
 
-async function renderXlsx(spec, { lakh = true } = {}) {
+async function renderXlsx(spec, { lakh = true, dateFormat } = {}) {
+  const dateFmt = excelDateFmt(dateFormat);
   const wb = new ExcelJS.Workbook();
   wb.creator = "Smart Office ERP";
   wb.created = new Date();
@@ -143,7 +145,7 @@ async function renderXlsx(spec, { lakh = true } = {}) {
     const put = (row, raw, bold, fill) => {
       raw.forEach((v, i) => {
         const col = sec.columns[i];
-        const { value, numFmt } = cellOf(col, v, lakh);
+        const { value, numFmt } = cellOf(col, v, lakh, dateFmt);
         const c = ws.getCell(row, i + 1);
         c.value = value;
         if (numFmt) c.numFmt = numFmt;

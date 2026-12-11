@@ -82,6 +82,8 @@ export default function Dashboard() {
     ["/management?new=1", t.nav.management],
   ];
   const reminderText = (r) => {
+    if (r.kind === "notice")
+      return `📢 ${t.dash.notice}: ${r.text} (${fmtDate(r.date)}${r.upcoming ? `, ${t.dash.upcoming}` : ""})`;
     if (r.kind === "task") return `${t.dash.task}: ${r.text}`;
     if (r.kind === "bill")
       return `${t.dash.unpaidBill}: ${r.text} (${(t.st && t.st[r.status]) || r.status || ""}) — ${money(r.pending)}`;

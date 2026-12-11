@@ -3,10 +3,11 @@ const { billState, budgetSummary, totals } = require("../lib/calc");
 
 const datePart = (s) => (s ? String(s).slice(0, 10) : "");
 
-function inPeriod(date, { type, year, month }) {
+function inPeriod(date, { type, year, month, from, to }) {
   if (type === "all") return true;
   const d = datePart(date);
   if (!d) return false;
+  if (type === "range") return (!from || d >= from) && (!to || d <= to);
   if (type === "yearly") return d.startsWith(`${year}-`);
   return d.startsWith(`${year}-${month}`);
 }
@@ -36,9 +37,17 @@ async function loadAll(store) {
 
 function normalizePeriod(q = {}) {
   const now = new Date();
-  const type = ["monthly", "yearly", "all"].includes(q.period)
+  const type = ["monthly", "yearly", "all", "range"].includes(q.period)
     ? q.period
     : "all";
+  if (type === "range") {
+    // তারিখ অনুযায়ী রিপোর্ট: from/to (yyyy-mm-dd), যেকোনো একটা ফাঁকা থাকতে পারে
+    const ok = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? s : "");
+    let from = ok(q.from);
+    let to = ok(q.to);
+    if (from && to && from > to) [from, to] = [to, from];
+    return { type, from, to };
+  }
   const year = /^\d{4}$/.test(q.year || "")
     ? q.year
     : String(now.getFullYear());
@@ -168,7 +177,16 @@ function summary(full, periodQuery = {}) {
   return result;
 }
 
-function dashboard(data) {
+// ঢাকার আজকের তারিখ yyyy-mm-dd
+const todayDhaka = (now) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(now);
+const addDays = (iso, n) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+function dashboard(data, now = new Date()) {
   const t = totals(data.budgets, data.bills, data.payments);
   const all = summary(data, { period: "all" });
   const label = (kind, r, title, extra = {}) => ({
@@ -196,6 +214,19 @@ function dashboard(data) {
     .slice(0, 8);
 
   const reminders = [];
+  // গুরুত্বপূর্ণ নোটিশ: গত ৩০ দিনের বা সামনের তারিখের Notice নথি (নতুনটা আগে)
+  const today = todayDhaka(now);
+  const since = addDays(today, -30);
+  for (const d of data.documents
+    .filter((x) => x.docType === "Notice" && datePart(x.docDate) >= since)
+    .sort((a, b) => (a.docDate < b.docDate ? 1 : -1))
+    .slice(0, 3))
+    reminders.push({
+      kind: "notice",
+      text: d.subject,
+      date: datePart(d.docDate),
+      upcoming: datePart(d.docDate) > today,
+    });
   for (const m of data.management
     .filter((x) => x.task === "Remaining")
     .slice(0, 5))

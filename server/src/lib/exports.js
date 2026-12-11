@@ -3,6 +3,7 @@
 // spec = { title, lines, landscape, emptyText, footerLeft, pageWord, sections: [{ heading, sheet, groups?, columns, rows, totals? }] }
 // কলাম type: text | money (পয়সা) | int | pct | date (yyyy-mm-dd)
 const { formatTaka } = require("./money");
+const prefs = require("./prefs");
 
 const S = {
   bn: {
@@ -17,6 +18,7 @@ const S = {
     pending: "প্রক্রিয়াধীন",
     status: "অবস্থা",
     unit: "(টাকায়)",
+    sign: ["প্রস্তুতকারী", "যাচাইকারী", "অনুমোদনকারী"],
     st: {
       Unpaid: "অপরিশোধিত",
       Partial: "আংশিক",
@@ -43,6 +45,7 @@ const S = {
       monthly: "Monthly (মাসিক)",
       yearly: "Yearly (বার্ষিক)",
       all: "All-time (সর্বমোট)",
+      range: "তারিখ অনুযায়ী",
       totalBudget: "মোট বাজেট",
       bills: "মোট Bills (সংখ্যা)",
       billAmount: "বিলের পরিমাণ",
@@ -95,6 +98,7 @@ const S = {
     pending: "Pending",
     status: "Status",
     unit: "(BDT)",
+    sign: ["Prepared by", "Checked by", "Approved by"],
     st: {
       Unpaid: "Unpaid",
       Partial: "Partial",
@@ -121,6 +125,7 @@ const S = {
       monthly: "Monthly",
       yearly: "Yearly",
       all: "All-time",
+      range: "Date range",
       totalBudget: "Total Budget",
       bills: "Total Bills (count)",
       billAmount: "Bill amount",
@@ -164,22 +169,25 @@ const S = {
 };
 const L = (lang) => (lang === "en" ? S.en : S.bn);
 
-const fmtDate = (s) =>
-  /^\d{4}-\d{2}-\d{2}/.test(s || "")
-    ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`
-    : s || "";
-const nowText = () =>
-  new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Dhaka",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  })
-    .format(new Date())
-    .replace(",", "");
+// তারিখ Settings-এর ফরম্যাটে (ডিফল্ট dd/mm/yyyy)
+const fmtDate = (s, format) => prefs.formatDate(s, format);
+const nowText = (format) => {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Dhaka",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value]),
+  );
+  const hh = p.hour === "24" ? "00" : p.hour;
+  return `${fmtDate(`${p.year}-${p.month}-${p.day}`, format)} ${hh}:${p.minute}`;
+};
 const stamp = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(
     new Date(),
@@ -187,21 +195,36 @@ const stamp = () =>
 
 const sum = (rows, k) => rows.reduce((s, r) => s + (r[k] || 0), 0);
 
+// প্রিন্ট সেটিং: অফিসের তথ্য/লোগো দেখানো, স্বাক্ষরের ঘর, তারিখ ফরম্যাট
 function header(settings, lang, extra = []) {
   const T = L(lang);
   const lines = [];
-  if (settings.officeName) lines.push(settings.officeName);
-  const contact = [settings.address, settings.phone, settings.email]
-    .filter(Boolean)
-    .join(" | ");
-  if (contact) lines.push(contact);
+  const showHead = settings.printHeader !== false;
+  if (showHead) {
+    if (settings.officeName) lines.push(settings.officeName);
+    const contact = [settings.address, settings.phone, settings.email]
+      .filter(Boolean)
+      .join(" | ");
+    if (contact) lines.push(contact);
+  }
   lines.push(...extra);
+  const df = settings.dateFormat;
   return {
     lines,
-    footerLeft: `${T.generated}: ${nowText()}${settings.officeName ? ` | ${settings.officeName}` : ""}`,
+    footerLeft: `${T.generated}: ${nowText(df)}${settings.officeName ? ` | ${settings.officeName}` : ""}`,
     pageWord: T.page,
+    dateFormat: df,
+    logo: showHead && settings.logo ? settings.logo : "",
+    signatures: settings.printSignature ? T.sign : null,
   };
 }
+// PDF-এর দিক: Settings-এ portrait/landscape বেছে রাখলে সেটাই, নইলে টেবিল দেখে নিজে
+const orient = (settings, auto) =>
+  settings.printOrientation === "portrait"
+    ? false
+    : settings.printOrientation === "landscape"
+      ? true
+      : auto;
 
 const typeOf = (f) =>
   f.type === "money"
@@ -234,8 +257,9 @@ function buildListSpec({ name, cfg, rows, settings, lang, query = {} }) {
   const title = lbl({ label: cfg.label });
   const filt = [];
   if (query.q) filt.push(`${T.search}: ${query.q}`);
-  if (query.from) filt.push(`${T.from}: ${fmtDate(query.from)}`);
-  if (query.to) filt.push(`${T.to}: ${fmtDate(query.to)}`);
+  if (query.from)
+    filt.push(`${T.from}: ${fmtDate(query.from, settings.dateFormat)}`);
+  if (query.to) filt.push(`${T.to}: ${fmtDate(query.to, settings.dateFormat)}`);
   const extraLines = [];
 
   if (name === "budgets") {
@@ -297,7 +321,7 @@ function buildListSpec({ name, cfg, rows, settings, lang, query = {} }) {
     return {
       title: `${title} ${T.unit}`,
       ...header(settings, lang, filt),
-      landscape: true,
+      landscape: orient(settings, true),
       emptyText: T.empty,
       sections: [
         {
@@ -361,7 +385,7 @@ function buildListSpec({ name, cfg, rows, settings, lang, query = {} }) {
     return {
       title,
       ...header(settings, lang, filt),
-      landscape: true,
+      landscape: orient(settings, true),
       emptyText: T.empty,
       sections: [
         {
@@ -401,7 +425,7 @@ function buildListSpec({ name, cfg, rows, settings, lang, query = {} }) {
   return {
     title,
     ...header(settings, lang, [...filt, ...extraLines]),
-    landscape: columns.length > 7,
+    landscape: orient(settings, columns.length > 7),
     emptyText: T.empty,
     sections: [{ sheet: title, columns, rows: rowsOut, totals }],
   };
@@ -415,7 +439,9 @@ function buildReportSpec({ data, codes, settings, lang }) {
   const periodText =
     p.type === "all"
       ? R.all
-      : p.type === "yearly"
+      : p.type === "range"
+        ? `${R.range}: ${p.from ? fmtDate(p.from, settings.dateFormat) : "…"} – ${p.to ? fmtDate(p.to, settings.dateFormat) : "…"}`
+        : p.type === "yearly"
         ? `${R.yearly}: ${p.year}`
         : `${R.monthly}: ${T.months[Number(p.month) - 1]} ${p.year}`;
   const c = data.cards;
@@ -545,7 +571,7 @@ function buildReportSpec({ data, codes, settings, lang }) {
   return {
     title: `${R.title}: ${periodText}`,
     ...header(settings, lang, [R.note]),
-    landscape: false,
+    landscape: orient(settings, false),
     emptyText: T.empty,
     sections,
   };
@@ -562,7 +588,7 @@ function toPdfSpec(spec, lakh = true) {
     if (v === "" || v === undefined || v === null) return "";
     if (o.type === "money") return formatTaka(Math.round(v), { lakh });
     if (o.type === "pct") return Number(v).toFixed(2);
-    if (o.type === "date") return fmtDate(String(v));
+    if (o.type === "date") return fmtDate(String(v), spec.dateFormat);
     return String(v);
   };
   return {

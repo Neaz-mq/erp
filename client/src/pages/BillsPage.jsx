@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
-import { fmt, toInput } from "../money.js";
+import { fmt, fmtDate, toInput } from "../money.js";
 import { useApp } from "../AppContext.jsx";
 import DataPage from "../components/DataPage.jsx";
 import DateInput from "../components/DateInput.jsx";
@@ -90,7 +90,7 @@ function PaymentsModal({ bill, onClose, onChange }) {
         <tbody>
           {list.map((p) => (
             <tr key={p.id}>
-              <td>{p.paymentDate}</td>
+              <td>{fmtDate(p.paymentDate)}</td>
               <td className="num">{fmt(p.amount, lakh)}</td>
               <td>{p.method}</td>
               <td>

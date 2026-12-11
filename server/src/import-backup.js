@@ -14,6 +14,11 @@ const SETTING_KEYS = [
   "budgetPolicy",
   "lakh",
   "language",
+  "dateFormat",
+  "logo",
+  "printOrientation",
+  "printHeader",
+  "printSignature",
 ];
 
 async function importBackup(store, backup, { replace = false } = {}) {

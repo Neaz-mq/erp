@@ -1,10 +1,21 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api, setToken } from "../api.js";
 import { useApp } from "../AppContext.jsx";
 import { Toast } from "../components/ui.jsx";
+import { DATE_FORMATS, fmtDate, fmtDateTime } from "../money.js";
+
+const LOGO_MAX = 200 * 1024;
+const IMPORTABLE = [
+  "documents",
+  "estimates",
+  "tenders",
+  "budgets",
+  "bills",
+  "management",
+];
 
 export default function Settings() {
-  const { t, lang, setLang, settings, reloadMeta } = useApp();
+  const { t, lang, setLang, settings, reloadMeta, collections } = useApp();
   const [form, setForm] = useState({
     officeName: settings.officeName || "",
     address: settings.address || "",
@@ -12,6 +23,11 @@ export default function Settings() {
     email: settings.email || "",
     budgetPolicy: settings.budgetPolicy || "warn",
     lakh: settings.lakh !== false,
+    dateFormat: settings.dateFormat || "dd/mm/yyyy",
+    logo: settings.logo || "",
+    printOrientation: settings.printOrientation || "auto",
+    printHeader: settings.printHeader !== false,
+    printSignature: settings.printSignature === true,
   });
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -92,13 +108,102 @@ export default function Settings() {
       setBkBusy(false);
     }
   };
-  // অ্যাপের বাকি জায়গার মতো dd/mm/yyyy hh:mm
-  const when = (iso) => {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return String(iso);
-    const p = (n) => String(n).padStart(2, "0");
-    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  // অ্যাপের বাকি জায়গার মতো (Settings-এর তারিখ ফরম্যাট) + hh:mm
+  const when = (iso) => fmtDateTime(iso);
+
+  // ---- লোগো: ছবি data URL হয়ে সেটিংসে যায় ("সংরক্ষণ" চাপলে) ----
+  // বাছাই করা ছবি canvas-এ এঁকে সাধারণ PNG বানানো হয় (সর্বোচ্চ ২৫৬px)। কিছু PNG
+  // (interlaced, বিশেষ ধরনের) PDF-এ আঁকা যায় না; এভাবে সব ছবিই PDF-এ ঠিক আসে, আকারও ছোট হয়।
+  const pickLogo = (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!/^image\/(png|jpeg)$/.test(file.type)) return fail(t.set.logoBad);
+    if (file.size > 5 * 1024 * 1024) return fail(t.set.logoBig);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const MAX = 256;
+      const k = Math.min(
+        1,
+        MAX / Math.max(img.naturalWidth, img.naturalHeight),
+      );
+      const w = Math.max(1, Math.round(img.naturalWidth * k));
+      const h = Math.max(1, Math.round(img.naturalHeight * k));
+      const cv = document.createElement("canvas");
+      cv.width = w;
+      cv.height = h;
+      cv.getContext("2d").drawImage(img, 0, 0, w, h);
+      let data = cv.toDataURL("image/png");
+      // খুব বিরল: PNG বড় হলে সাদা পটভূমিতে JPG
+      if (data.length * 0.75 > LOGO_MAX) {
+        const c2 = cv.getContext("2d");
+        c2.globalCompositeOperation = "destination-over";
+        c2.fillStyle = "#fff";
+        c2.fillRect(0, 0, w, h);
+        data = cv.toDataURL("image/jpeg", 0.9);
+      }
+      if (data.length * 0.75 > LOGO_MAX) return fail(t.set.logoBig);
+      set("logo", data);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      fail(t.set.logoBad);
+    };
+    img.src = url;
   };
+
+  // ---- ডেটা Import (Excel/CSV) ----
+  const [impCol, setImpCol] = useState("budgets");
+  const [impBusy, setImpBusy] = useState(false);
+  const [impErrors, setImpErrors] = useState([]);
+  const downloadTemplate = async () => {
+    try {
+      await api.download(
+        `/api/import/${impCol}/template?lang=${lang}`,
+        `smart-office-import-${impCol}.xlsx`,
+      );
+    } catch (err) {
+      fail(err.message);
+    }
+  };
+  const importFile = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setImpBusy(true);
+    setImpErrors([]);
+    setToast({ kind: "ok", text: t.set.importing });
+    try {
+      const r = await api.upload(`/api/import/${impCol}`, file);
+      const d = r.data;
+      const extra = [
+        ...(d.unknown && d.unknown.length
+          ? [t.set.importUnknown(d.unknown.join(", "))]
+          : []),
+        ...(d.warnings || []),
+      ];
+      setImpErrors(extra);
+      setToast({
+        kind: extra.length ? "warn" : "ok",
+        text: t.set.importDone(d.created),
+      });
+    } catch (err) {
+      fail(err.message);
+      setImpErrors((err.data && err.data.errors) || []);
+    }
+    setImpBusy(false);
+  };
+
+  // ---- Software Information ----
+  const [info, setInfo] = useState(null);
+  useEffect(() => {
+    api
+      .get("/api/system-info")
+      .then((r) => setInfo(r.data))
+      .catch(() => {});
+  }, [settings.lastBackup]);
   const lb = settings.lastBackup;
   const lr = settings.lastRestore;
 
@@ -171,6 +276,96 @@ export default function Settings() {
               />
             </label>
           </div>
+          <div className="logo-edit">
+            <span className="field-title">{t.set.logo}</span>
+            <div className="logo-row">
+              <div className="logo-preview">
+                {form.logo ? (
+                  <img src={form.logo} alt={t.set.logo} />
+                ) : (
+                  <span aria-hidden="true">S</span>
+                )}
+              </div>
+              <label className="btn ghost">
+                ⬆ {t.set.logoPick}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  onChange={pickLogo}
+                  style={{ display: "none" }}
+                />
+              </label>
+              {form.logo && (
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => set("logo", "")}
+                >
+                  ✕ {t.set.logoRemove}
+                </button>
+              )}
+            </div>
+            <p className="hint">{t.set.logoHint}</p>
+          </div>
+        </section>
+
+        <section className="panel">
+          <h2>{t.set.general}</h2>
+          <div className="form-grid">
+            <label className="field">
+              <span>{t.set.dateFormat}</span>
+              <select
+                value={form.dateFormat}
+                onChange={(e) => set("dateFormat", e.target.value)}
+              >
+                {DATE_FORMATS.map((f) => (
+                  <option key={f} value={f}>
+                    {f} ({fmtDate("2026-11-25", f)})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>{t.set.currency}</span>
+              <input value={t.set.currencyValue} readOnly disabled />
+            </label>
+          </div>
+          <p className="hint">{t.set.dateFormatHint}</p>
+        </section>
+
+        <section className="panel">
+          <h2>{t.set.print}</h2>
+          <span className="field-title">{t.set.orientation}</span>
+          <div className="radios">
+            {["auto", "portrait", "landscape"].map((o) => (
+              <label key={o} className="radio">
+                <input
+                  type="radio"
+                  name="orientation"
+                  checked={form.printOrientation === o}
+                  onChange={() => set("printOrientation", o)}
+                />{" "}
+                {t.set[o]}
+              </label>
+            ))}
+          </div>
+          <label className="radio spaced">
+            <input
+              type="checkbox"
+              checked={form.printHeader}
+              onChange={(e) => set("printHeader", e.target.checked)}
+            />{" "}
+            {t.set.printHeader}
+          </label>
+          <label className="radio spaced">
+            <input
+              type="checkbox"
+              checked={form.printSignature}
+              onChange={(e) => set("printSignature", e.target.checked)}
+            />{" "}
+            {t.set.printSignature}
+          </label>
+          <p className="hint">{t.set.printHint}</p>
         </section>
 
         <section className="panel">
@@ -254,6 +449,50 @@ export default function Settings() {
         </p>
       </section>
       <section className="panel">
+        <h2>{t.set.data}</h2>
+        <p className="hint" style={{ marginTop: 0 }}>
+          {t.set.importHint}
+        </p>
+        <div className="import-row">
+          <label className="field">
+            <span>{t.set.importCol}</span>
+            <select value={impCol} onChange={(e) => setImpCol(e.target.value)}>
+              {IMPORTABLE.filter((n) => collections[n]).map((n) => (
+                <option key={n} value={n}>
+                  {collections[n].label[lang]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={downloadTemplate}
+          >
+            ⬇ {t.set.template}
+          </button>
+          <label className="btn primary">
+            ⬆ {t.set.importPick}
+            <input
+              type="file"
+              accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+              disabled={impBusy}
+              onChange={importFile}
+              style={{ display: "none" }}
+            />
+          </label>
+        </div>
+        {impErrors.length > 0 && (
+          <ul className="import-errors" role="alert">
+            {impErrors.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ul>
+        )}
+        <p className="hint">{t.set.exportHint}</p>
+      </section>
+
+      <section className="panel">
         <h2>{t.auth.security}</h2>
         <p className="hint" style={{ marginTop: 0 }}>
           {pinOn ? t.auth.on : t.auth.off}
@@ -307,6 +546,38 @@ export default function Settings() {
           </div>
         </form>
         <p className="hint">{t.auth.forgot}</p>
+      </section>
+
+      <section className="panel">
+        <h2>{t.set.info}</h2>
+        <dl className="info-list">
+          <dt>{t.appName}</dt>
+          <dd>
+            {t.set.appVersion}: {t.set.serverV}{" "}
+            {(info && info.serverVersion) || "—"}, {t.set.clientV}{" "}
+            {(info && info.clientVersion) || "—"}
+          </dd>
+          <dt>{t.set.database}</dt>
+          <dd>
+            {info
+              ? info.database === "mongodb"
+                ? t.set.mongodb
+                : t.set.fileDb
+              : "—"}
+          </dd>
+          <dt>{t.set.fileStorage}</dt>
+          <dd>
+            {info
+              ? info.fileStorage === "cloudinary"
+                ? t.set.cloudinary
+                : t.set.off
+              : "—"}
+          </dd>
+          <dt>{t.set.currency}</dt>
+          <dd>BDT (৳)</dd>
+          <dt>{t.set.lastBackup}</dt>
+          <dd>{lb ? when(lb.at) : t.set.never}</dd>
+        </dl>
       </section>
       <Toast toast={toast} onDone={() => setToast(null)} />
     </div>

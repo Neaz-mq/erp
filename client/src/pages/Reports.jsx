@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { fmt } from "../money.js";
+import { fmt, fmtDate } from "../money.js";
+import DateInput from "../components/DateInput.jsx";
 import { useApp } from "../AppContext.jsx";
 import ExportButtons from "../components/ExportButtons.jsx";
 
@@ -44,21 +45,25 @@ export default function Reports() {
     String(now.getMonth() + 1).padStart(2, "0"),
   );
   const [code, setCode] = useState("");
+  // তারিখ অনুযায়ী রিপোর্ট (from–to); ডিফল্ট: এই মাসের ১ তারিখ থেকে আজ
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const [from, setFrom] = useState(today.slice(0, 8) + "01");
+  const [to, setTo] = useState(today);
   const [data, setData] = useState(null);
   const [codes, setCodes] = useState([]);
   const [error, setError] = useState("");
   const [exportError, setExportError] = useState("");
 
   useEffect(() => {
-    if (period !== "all" && !/^\d{4}$/.test(year)) return;
+    if (period !== "all" && period !== "range" && !/^\d{4}$/.test(year)) return;
     setError("");
     api
       .get(
-        `/api/reports/summary?period=${period}&year=${year}&month=${month}&code=${encodeURIComponent(code)}`,
+        `/api/reports/summary?period=${period}&year=${year}&month=${month}&from=${from}&to=${to}&code=${encodeURIComponent(code)}`,
       )
       .then((r) => setData(r.data))
       .catch((e) => setError(e.message));
-  }, [period, year, month, code]);
+  }, [period, year, month, from, to, code]);
   useEffect(() => {
     api
       .get("/api/budgets")
@@ -71,9 +76,11 @@ export default function Reports() {
   const basePeriodText =
     period === "all"
       ? t.rep.all
-      : period === "yearly"
-        ? `${t.rep.yearly}: ${year}`
-        : `${t.rep.monthly}: ${monthName(month)} ${year}`;
+      : period === "range"
+        ? `${t.rep.range}: ${from ? fmtDate(from) : "…"} – ${to ? fmtDate(to) : "…"}`
+        : period === "yearly"
+          ? `${t.rep.yearly}: ${year}`
+          : `${t.rep.monthly}: ${monthName(month)} ${year}`;
   const periodText = code
     ? `${basePeriodText} | ${t.rep.code}: ${code}`
     : basePeriodText;
@@ -118,7 +125,11 @@ export default function Reports() {
         <ExportButtons
           path="/api/reports/export"
           base={`report-${period}`}
-          params={{ period, year, month, code }}
+          params={
+            period === "range"
+              ? { period, from, to, code }
+              : { period, year, month, code }
+          }
           onError={setExportError}
         />
         <button className="btn primary" onClick={() => window.print()}>
@@ -151,8 +162,25 @@ export default function Reports() {
             <option value="monthly">{t.rep.monthly}</option>
             <option value="yearly">{t.rep.yearly}</option>
             <option value="all">{t.rep.all}</option>
+            <option value="range">{t.rep.range}</option>
           </select>
-          {period !== "all" && (
+          {period === "range" && (
+            <div className="period-row no-print">
+              <DateInput
+                value={from}
+                onChange={setFrom}
+                aria-label={t.from}
+                title={t.from}
+              />
+              <DateInput
+                value={to}
+                onChange={setTo}
+                aria-label={t.to}
+                title={t.to}
+              />
+            </div>
+          )}
+          {period !== "all" && period !== "range" && (
             <div className="period-row">
               <input
                 type="number"

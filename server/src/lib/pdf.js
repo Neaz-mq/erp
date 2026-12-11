@@ -5,6 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
+const { logoBuffer } = require("./prefs");
 
 const FONT_DIR = path.join(__dirname, "..", "..", "assets", "fonts");
 
@@ -187,18 +188,33 @@ async function renderPdf(spec) {
       .stroke()
       .restore();
 
-  // শিরোনাম অংশ (শুধু প্রথম পাতায়)
+  // শিরোনাম অংশ (শুধু প্রথম পাতায়)। লোগো থাকলে বাঁয়ে, লেখা তার ডানে।
   y += 2;
+  const top = y;
+  let tx = M;
+  const LOGO = 46;
+  const logo = logoBuffer(spec.logo);
+  if (logo) {
+    try {
+      doc.image(logo, M, y, { fit: [LOGO, LOGO] });
+      tx = M + LOGO + 10;
+    } catch (e) {
+      // ভাঙা বা অসমর্থিত ছবি হলে লোগো ছাড়াই PDF; কারণটা সার্ভারের লগে
+      console.warn("PDF-এ লোগো আঁকা যায়নি:", e.message);
+    }
+  }
+  const tw = usable - (tx - M);
   if (spec.title) {
-    drawText(ctx, doc, spec.title, M, y + 13, 14, true, "#0f2a4a");
+    drawText(ctx, doc, spec.title, tx, y + 13, 14, true, "#0f2a4a");
     y += 22;
   }
   for (const l of spec.lines || []) {
-    for (const ln of wrap(ctx, l, usable, 9, false)) {
-      drawText(ctx, doc, ln, M, y + 9, 9, false, "#475569");
+    for (const ln of wrap(ctx, l, tw, 9, false)) {
+      drawText(ctx, doc, ln, tx, y + 9, 9, false, "#475569");
       y += lh(9);
     }
   }
+  if (tx > M) y = Math.max(y, top + LOGO);
   y += 4;
   rule(y, M, M + usable, "#0f2a4a", 1);
   y += 8;
@@ -384,6 +400,34 @@ async function renderPdf(spec) {
       rule(y, M, M + usable, "#0f2a4a", 0.9);
     }
     y += 14;
+  }
+
+  // স্বাক্ষরের ঘর (Settings → Print Settings-এ চালু থাকলে), শেষ লেখার নিচে
+  if (spec.signatures && spec.signatures.length) {
+    const need = 56;
+    if (y + need > bottom) {
+      doc.addPage();
+      y = M;
+    }
+    y += 34;
+    const n = spec.signatures.length;
+    const gap = 30;
+    const w = (usable - gap * (n - 1)) / n;
+    spec.signatures.forEach((label, i) => {
+      const x = M + i * (w + gap);
+      rule(y, x, x + w, "#334155", 0.7);
+      drawText(
+        ctx,
+        doc,
+        label,
+        x + (w - widthOf(ctx, label, 8.5, false)) / 2,
+        y + 12,
+        8.5,
+        false,
+        "#334155",
+      );
+    });
+    y += 18;
   }
 
   // প্রতি পাতার নিচে: তৈরির সময় ও পাতা নম্বর

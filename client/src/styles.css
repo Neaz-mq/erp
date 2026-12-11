@@ -1282,3 +1282,118 @@ textarea:focus {
     display: none !important;
   }
 }
+
+/* ---------- লোগো, Settings-এর নতুন অংশ ---------- */
+.logo.has-img {
+  background: #fff;
+  overflow: hidden;
+  padding: 2px;
+}
+.logo.has-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.login-logo {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 14px;
+  border: 1px solid var(--line, #e2e8f0);
+}
+.field-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 14px 0 6px;
+}
+.logo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.logo-preview {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  border: 1px dashed #b8c4d6;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: var(--navy);
+  font-weight: 700;
+  font-size: 24px;
+  overflow: hidden;
+}
+.logo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.import-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.import-row .field {
+  min-width: 200px;
+  margin: 0;
+}
+.import-errors {
+  margin: 12px 0 0;
+  padding: 10px 14px 10px 28px;
+  border-radius: 8px;
+  background: #fff4f2;
+  color: var(--bad);
+  font-size: 13px;
+  max-height: 220px;
+  overflow: auto;
+}
+.info-list {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+.info-list dt {
+  color: var(--muted, #64748b);
+}
+.info-list dd {
+  margin: 0;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .info-list {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .info-list dd {
+    margin-bottom: 8px;
+  }
+}
+.rem.notice {
+  border-left-color: var(--navy);
+  font-weight: 600;
+}
+.print-logo {
+  display: none;
+}
+@media print {
+  .print-head {
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+  }
+  .print-logo {
+    display: block;
+    height: 40px;
+    width: auto;
+  }
+}
+
+/* তারিখ (dd-mm-yyyy) হাইফেনে ভেঙে দুই লাইনে না যায় */
+.nowrap {
+  white-space: nowrap;
+}

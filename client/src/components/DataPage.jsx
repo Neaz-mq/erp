@@ -73,7 +73,7 @@ export default function DataPage({
         ? fmt(r[f.name], lakh)
         : ""
       : f.type === "date"
-        ? fmtDate(r[f.name])
+        ? r[f.name] && <span className="nowrap">{fmtDate(r[f.name])}</span>
         : (r[f.name] ?? "");
 
   const save = async (form) => {
