@@ -1397,3 +1397,28 @@ textarea:focus {
 .nowrap {
   white-space: nowrap;
 }
+
+/* ---------- অফলাইন ---------- */
+.offline-bar {
+  background: #fff4d6;
+  color: #7a4b00;
+  border-bottom: 1px solid #f0d58a;
+  padding: 8px 18px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.online-bar {
+  background: #e7f6ec;
+  color: #1d6b3a;
+  border-bottom: 1px solid #b7e2c4;
+  padding: 6px 18px;
+  font-size: 13.5px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.online-bar .btn {
+  padding: 4px 10px;
+  font-size: 13px;
+}

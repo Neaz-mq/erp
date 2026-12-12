@@ -3,6 +3,14 @@ export const STR = {
   bn: {
     lang: "bn",
     appName: "Smart Office ERP",
+    net: {
+      offline: "অফলাইন",
+      lastSync: "সর্বশেষ মিল",
+      never: "আগে কখনো মিল হয়নি",
+      readOnly: "এখন শুধু দেখা যাবে, পরিবর্তন সংরক্ষণ হবে না।",
+      back: "আবার অনলাইনে ফিরেছে।",
+      refresh: "নতুন তথ্য আনুন",
+    },
     tagline: "অফিস ব্যবস্থাপনা ও আর্থিক নিয়ন্ত্রণ",
     nav: {
       dashboard: "ড্যাশবোর্ড",
@@ -235,6 +243,14 @@ export const STR = {
   en: {
     lang: "en",
     appName: "Smart Office ERP",
+    net: {
+      offline: "Offline",
+      lastSync: "Last synced",
+      never: "never synced",
+      readOnly: "View only for now, changes cannot be saved.",
+      back: "Back online.",
+      refresh: "Load fresh data",
+    },
     tagline: "Office Management & Financial Control",
     nav: {
       dashboard: "Dashboard",

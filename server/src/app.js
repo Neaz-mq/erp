@@ -405,7 +405,11 @@ function createApp({ store, clientDist, files, linkTtlMs, storeKind } = {}) {
       const ready = [];
       for (const { line, body } of parsed.rows) {
         const { value, errors: er } = validate(cfg, body);
-        if (er.length) errors.push(`সারি ${line}: ${er.join("; ")}`);
+        // ফাইলে তারিখ dd/mm/yyyy-তে লেখা হয়, তাই বার্তাতেও সেটাই
+        if (er.length)
+          errors.push(
+            `সারি ${line}: ${er.join("; ").replace(/\(YYYY-MM-DD\)/g, "(dd/mm/yyyy)")}`,
+          );
         else ready.push({ line, value });
       }
       if (errors.length)

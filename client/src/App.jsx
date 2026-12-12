@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   NavLink,
   Navigate,
@@ -9,6 +15,8 @@ import {
 import { api, getToken, setToken } from "./api.js";
 import { AppCtx, makeCtx } from "./AppContext.jsx";
 import { STR } from "./i18n.js";
+import { getNet, prefetchAll, subscribeNet } from "./offline.js";
+import { fmtDateTime } from "./money.js";
 import Dashboard from "./pages/Dashboard.jsx";
 import AdminPage from "./pages/AdminPage.jsx";
 import EstimatePage from "./pages/EstimatePage.jsx";
@@ -119,6 +127,47 @@ export default function App() {
     boot();
   };
   useEffect(() => setOpen(false), [loc.pathname]);
+
+  // ---- অফলাইন (ধাপ ১): অবস্থা, সার্ভার ফিরেছে কি না দেখা, ফিরলে পাতা নতুন করে আনা ----
+  const net = useSyncExternalStore(subscribeNet, getNet);
+  const [epoch, setEpoch] = useState(0);
+  const [wasOffline, setWasOffline] = useState(false);
+  const [backOnline, setBackOnline] = useState(false);
+  useEffect(() => {
+    if (net.offline) {
+      setWasOffline(true);
+      setBackOnline(false);
+    } else if (wasOffline) {
+      // অনলাইনে ফিরলাম। পাতা নিজে থেকে নতুন করে আঁকি না (খোলা ফর্মের লেখা হারাতে পারে);
+      // সবুজ বার্তার বোতাম চাপলে, বা অন্য পাতায় গেলে নতুন তথ্য আসবে।
+      setWasOffline(false);
+      setBackOnline(true);
+      loadMeta();
+    }
+  }, [net.offline, wasOffline, loadMeta]);
+  useEffect(() => setBackOnline(false), [loc.pathname]);
+  const refreshPage = () => {
+    setBackOnline(false);
+    setEpoch((e) => e + 1);
+  };
+  useEffect(() => {
+    if (!net.offline) return undefined;
+    const probe = () => api.get("/api/auth/status").catch(() => {});
+    const id = setInterval(probe, 15000);
+    window.addEventListener("net-back", probe);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("net-back", probe);
+    };
+  }, [net.offline]);
+  // অনলাইনে অ্যাপ খুললে সব পাতার তালিকা আগেই জমা রাখা (না-খোলা পাতাও অফলাইনে দেখা যাবে)
+  useEffect(() => {
+    if (meta && !getNet().offline) {
+      const id = setTimeout(() => prefetchAll(api.get, meta.collections), 1500);
+      return () => clearTimeout(id);
+    }
+    return undefined;
+  }, [meta, epoch]);
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
@@ -254,7 +303,26 @@ export default function App() {
             </button>
             <h1>{t.nav[current.key]}</h1>
           </header>
-          <main className="content">
+          {net.offline && (
+            <div className="offline-bar no-print" role="status">
+              <strong>{t.net.offline}</strong>
+              {" — "}
+              {net.lastSync
+                ? `${t.net.lastSync}: ${fmtDateTime(net.lastSync)}`
+                : t.net.never}
+              {". "}
+              {t.net.readOnly}
+            </div>
+          )}
+          {backOnline && !net.offline && (
+            <div className="online-bar no-print" role="status">
+              {t.net.back}{" "}
+              <button type="button" className="btn ghost" onClick={refreshPage}>
+                ↻ {t.net.refresh}
+              </button>
+            </div>
+          )}
+          <main className="content" key={epoch}>
             {/* Print Settings: পাতার দিক (স্বয়ংক্রিয় হলে styles.css-এর আড়াআড়ি) */}
             {(orient === "portrait" || orient === "landscape") && (
               <style>{`@page { size: A4 ${orient}; margin: 12mm; }`}</style>
